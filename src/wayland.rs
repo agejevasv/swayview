@@ -122,6 +122,7 @@ struct App {
     initial_focus: Option<Focus>,
     surfaces: Vec<Surf>,
     selected: Option<Sel>,
+    close_on_q: bool,
     keyboard: Option<wl_keyboard::WlKeyboard>,
     pointer: Option<wl_pointer::WlPointer>,
     /// Surface under the pointer, known while it is over one of ours.
@@ -238,9 +239,10 @@ fn integer_scale(factor: i32) -> u32 {
     factor.max(1).unsigned_abs() * SCALE_UNIT
 }
 
-fn key_of(event: &KeyEvent) -> Option<Key<'_>> {
+fn key_of(event: &KeyEvent, close_on_q: bool) -> Option<Key<'_>> {
     Some(match event.keysym {
         Keysym::Escape => Key::Escape,
+        Keysym::q if close_on_q => Key::CloseWindow,
         Keysym::Return | Keysym::KP_Enter => Key::Enter,
         Keysym::Tab => Key::Tab { back: false },
         Keysym::ISO_Left_Tab => Key::Tab { back: true },
@@ -273,6 +275,7 @@ impl App {
             .filter(|_| viewporter.is_some());
         let capture = subcompositor.as_ref().and_then(|_| Capture::new(globals, qh));
         let shm = Shm::bind(globals, qh).context("wl_shm")?;
+        let close_on_q = config.close_on_q;
         let fonts = std::thread::spawn(move || Renderer::new(config));
         let app = App {
             registry_state: RegistryState::new(globals),
@@ -295,6 +298,7 @@ impl App {
             tree,
             surfaces: Vec::new(),
             selected: None,
+            close_on_q,
             keyboard: None,
             pointer: None,
             pointer_surface: None,
@@ -360,6 +364,8 @@ impl App {
     fn rebuild(&mut self) {
         let old = self.selected;
         let selected_id = old.map(|s| self.surfaces[s.surface].scene.windows[s.window].id);
+        // In case the previously selected window is no longer part of the Scene.
+        let fallback = old.and_then(|s| self.surfaces[s.surface].scene.adjacent_window(s.window));
         let mut changed = Vec::new();
         for (i, s) in self.surfaces.iter_mut().enumerate() {
             let Some((w, h)) = s.size else { continue };
@@ -371,8 +377,10 @@ impl App {
             }
         }
         let scenes = self.scenes();
-        self.selected =
-            selected_id.and_then(|id| input::find(&scenes, id)).or_else(|| input::focused(&scenes));
+        self.selected = selected_id
+            .and_then(|id| input::find(&scenes, id))
+            .or_else(|| fallback.and_then(|id| input::find(&scenes, id)))
+            .or_else(|| input::focused(&scenes));
         for &i in &changed {
             self.sync_tiles(i);
         }
@@ -488,7 +496,7 @@ impl App {
     /// Handles a key press, or its repeat. Only moving the selection repeats,
     /// so a held key cannot run a sway command twice.
     fn key(&mut self, event: &KeyEvent, repeat: bool) {
-        let Some(key) = key_of(event) else { return };
+        let Some(key) = key_of(event, self.close_on_q) else { return };
         if repeat && !matches!(key, Key::Arrow(_) | Key::Tab { .. }) {
             return;
         }
@@ -501,6 +509,13 @@ impl App {
             Action::Nothing => {}
             Action::Select(sel) => self.select(*sel),
             Action::Close => self.exit = true,
+            Action::CloseWindow(_) => {
+                if let Some(cmd) = input::command(action, &self.tree, None)
+                    && let Err(e) = self.ipc.command(&cmd)
+                {
+                    warn(e);
+                }
+            }
             Action::Focus(_) | Action::WorkspaceNumber(_) => {
                 let pointer_output = self.pointer_surface.map(|i| self.surfaces[i].output.as_str());
                 if let Some(cmd) = input::command(action, &self.tree, pointer_output)
@@ -796,6 +811,15 @@ impl Dispatch2<WpFractionalScaleV1, App> for FractionalScale {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn q_only_closes_when_enabled() {
+        let q = KeyEvent { time: 0, raw_code: 0, keysym: Keysym::q, utf8: Some("q".into()) };
+        let unbound = key_of(&q, false).unwrap();
+        assert_eq!(unbound, Key::Text("q"));
+        assert_eq!(input::key(&[], None, unbound), Action::Nothing);
+        assert_eq!(key_of(&q, true), Some(Key::CloseWindow));
+    }
 
     #[test]
     fn buffer_sizes() {

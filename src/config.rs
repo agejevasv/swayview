@@ -1,4 +1,4 @@
-//! The fonts, colors and thumbnail setting swayview draws with.
+//! Appearance and keyboard settings for swayview.
 //!
 //! Window colors default to sway's `client.*` colors, everything else to
 //! built-in values. Anything set in `$XDG_CONFIG_HOME/swayview/config.yaml`
@@ -51,6 +51,8 @@ pub struct Config {
     pub colors: Colors,
     /// Show windows' contents where sway can capture them.
     pub thumbnails: bool,
+    /// Allow q to close the selected window.
+    pub close_on_q: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -87,6 +89,7 @@ impl Config {
             fonts: Fonts { app: font(14.0), title: font(12.0) },
             colors: Colors::defaults(clients),
             thumbnails: true,
+            close_on_q: false,
         }
     }
 
@@ -109,6 +112,7 @@ impl Config {
                         f.fonts.title.apply(&mut config.fonts.title);
                         config.colors.apply(f.colors);
                         config.thumbnails = f.thumbnails.unwrap_or(config.thumbnails);
+                        config.close_on_q = f.close_on_q.unwrap_or(config.close_on_q);
                     }
                     Err(e) => warn(format_args!("{}: {e}", path.display())),
                 },
@@ -182,6 +186,7 @@ struct ConfigFile {
     #[serde(default)]
     colors: ColorsFile,
     thumbnails: Option<bool>,
+    close_on_q: Option<bool>,
     #[serde(flatten)]
     unknown: Unknown,
 }
@@ -361,6 +366,13 @@ colors:
     #[test]
     fn thumbnails_can_be_turned_off() {
         assert!(!with_file("thumbnails", "thumbnails: false\n").thumbnails);
+    }
+
+    #[test]
+    fn close_on_q_is_opt_in() {
+        assert!(!defaults().close_on_q);
+        assert!(!with_file("disabled", "close_on_q: false").close_on_q);
+        assert!(with_file("enabled", "close_on_q: true").close_on_q);
     }
 
     #[test]

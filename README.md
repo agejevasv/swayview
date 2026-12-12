@@ -42,13 +42,14 @@ bindsym $mod+Tab exec pkill -x swayview || swayview
 
 ## Keys
 
-| Key                     | Action                     |
-|-------------------------|----------------------------|
-| arrows, hjkl            | move selection             |
-| Tab, Shift+Tab          | next / previous window     |
-| Enter, click            | focus window               |
-| 1 … 9, 0                | go to workspace 1 … 10     |
-| Esc, click outside      | close                      |
+| Key                         | Action                 |
+|-----------------------------|------------------------|
+| arrows, hjkl                | move selection         |
+| Tab, Shift+Tab              | next / previous window |
+| Enter, click                | focus window           |
+| 1 … 9, 0                    | go to workspace 1 … 10 |
+| q (if `close_on_q` is true) | close selected window  |
+| Esc, click outside          | close swayview         |
 
 ## Config
 
@@ -59,6 +60,7 @@ All keys, with their defaults:
 
 ```yaml
 thumbnails: true          # live window contents, on sway 1.12 and later
+close_on_q: false         # whether pressing 'q' closes the selected window
 fonts:
   app:                    # app name line, and workspace numbers
     family: "sans-serif"  # any fontconfig family, e.g. "Inter" or "monospace"
