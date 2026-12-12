@@ -361,6 +361,8 @@ impl App {
     fn rebuild(&mut self) {
         let old = self.selected;
         let selected_id = old.map(|s| self.surfaces[s.surface].scene.windows[s.window].id);
+        // In case the previously selected window is no longer part of the Scene.
+        let fallback = old.and_then(|s| self.surfaces[s.surface].scene.adjacent_window(s.window));
         let mut changed = Vec::new();
         for (i, s) in self.surfaces.iter_mut().enumerate() {
             let Some((w, h)) = s.size else { continue };
@@ -372,8 +374,10 @@ impl App {
             }
         }
         let scenes = self.scenes();
-        self.selected =
-            selected_id.and_then(|id| input::find(&scenes, id)).or_else(|| input::focused(&scenes));
+        self.selected = selected_id
+            .and_then(|id| input::find(&scenes, id))
+            .or_else(|| fallback.and_then(|id| input::find(&scenes, id)))
+            .or_else(|| input::focused(&scenes));
         for &i in &changed {
             self.sync_tiles(i);
         }
