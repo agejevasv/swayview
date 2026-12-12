@@ -48,7 +48,8 @@ bindsym $mod+Tab exec pkill -x swayview || swayview
 | Tab, Shift+Tab          | next / previous window     |
 | Enter, click            | focus window               |
 | 1 … 9, 0                | go to workspace 1 … 10     |
-| Esc, click outside      | close                      |
+| q                       | close selected window      |
+| Esc, click outside      | close swayview             |
 
 ## Config
 
