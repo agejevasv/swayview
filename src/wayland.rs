@@ -241,6 +241,7 @@ fn integer_scale(factor: i32) -> u32 {
 fn key_of(event: &KeyEvent) -> Option<Key<'_>> {
     Some(match event.keysym {
         Keysym::Escape => Key::Escape,
+        Keysym::q => Key::CloseWindow,
         Keysym::Return | Keysym::KP_Enter => Key::Enter,
         Keysym::Tab => Key::Tab { back: false },
         Keysym::ISO_Left_Tab => Key::Tab { back: true },
@@ -501,6 +502,13 @@ impl App {
             Action::Nothing => {}
             Action::Select(sel) => self.select(*sel),
             Action::Close => self.exit = true,
+            Action::CloseWindow(_) => {
+                if let Some(cmd) = input::command(action, &self.tree, None)
+                    && let Err(e) = self.ipc.command(&cmd)
+                {
+                    warn(e);
+                }
+            }
             Action::Focus(_) | Action::WorkspaceNumber(_) => {
                 let pointer_output = self.pointer_surface.map(|i| self.surfaces[i].output.as_str());
                 if let Some(cmd) = input::command(action, &self.tree, pointer_output)

@@ -14,6 +14,7 @@ pub struct Sel {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key<'a> {
     Escape,
+    CloseWindow,
     Enter,
     Tab {
         back: bool,
@@ -28,6 +29,7 @@ pub enum Action {
     Nothing,
     Select(Sel),
     Close,
+    CloseWindow(ConId),
     Focus(ConId),
     WorkspaceNumber(i32),
 }
@@ -35,9 +37,11 @@ pub enum Action {
 /// `scenes` is indexed by surface; `sel` is the current selection.
 pub fn key(scenes: &[&Scene], sel: Option<Sel>, key: Key<'_>) -> Action {
     let select = |s: Option<Sel>| s.map_or(Action::Nothing, Action::Select);
+    let selected_id = || sel.map(|s| scenes[s.surface].windows[s.window].id);
     match key {
         Key::Escape => Action::Close,
-        Key::Enter => sel.map_or(Action::Nothing, |s| Action::Focus(scenes[s.surface].windows[s.window].id)),
+        Key::CloseWindow => selected_id().map_or(Action::Nothing, Action::CloseWindow),
+        Key::Enter => selected_id().map_or(Action::Nothing, Action::Focus),
         Key::Tab { back } => select(cycle(scenes, sel, back)),
         Key::Arrow(dir) => select(match sel {
             Some(s) => step(scenes, s, dir),
@@ -150,6 +154,7 @@ fn beyond(from: Rect, other: Rect, dir: Dir) -> bool {
 /// (`pointer_output`), the command moves the cursor there as well.
 pub fn command(action: &Action, tree: &Tree, pointer_output: Option<&str>) -> Option<String> {
     let (cmd, target) = match action {
+        Action::CloseWindow(id) => return Some(format!("[con_id={id}] kill")),
         Action::Focus(id) => {
             // Sway will not focus a window behind a fullscreen one; end that first.
             let unblock =
@@ -218,6 +223,19 @@ mod tests {
         assert_eq!(key(&scenes, None, Key::Text("0")), Action::WorkspaceNumber(10));
         assert_eq!(key(&scenes, None, Key::Text("x")), Action::Nothing);
         assert_eq!(key(&scenes, None, Key::Text("12")), Action::Nothing);
+    }
+
+    #[test]
+    fn close_targets_only_the_selection() {
+        let t = tree();
+        let scene = build(&t.outputs[0], 1920.0, 1080.0);
+        let scenes = [&scene];
+        let sel = Sel { surface: 0, window: index(&scene, "Slack | #general | Acme") };
+        assert_ne!(focused(&scenes), Some(sel));
+        let action = key(&scenes, Some(sel), Key::CloseWindow);
+        let id = scene.windows[sel.window].id;
+        assert_eq!(command(&action, &t, None), Some(format!("[con_id={id}] kill")));
+        assert_eq!(key(&scenes, None, Key::CloseWindow), Action::Nothing);
     }
 
     #[test]
