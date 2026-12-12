@@ -122,6 +122,7 @@ struct App {
     initial_focus: Option<Focus>,
     surfaces: Vec<Surf>,
     selected: Option<Sel>,
+    close_on_q: bool,
     keyboard: Option<wl_keyboard::WlKeyboard>,
     pointer: Option<wl_pointer::WlPointer>,
     /// Surface under the pointer, known while it is over one of ours.
@@ -238,10 +239,10 @@ fn integer_scale(factor: i32) -> u32 {
     factor.max(1).unsigned_abs() * SCALE_UNIT
 }
 
-fn key_of(event: &KeyEvent) -> Option<Key<'_>> {
+fn key_of(event: &KeyEvent, close_on_q: bool) -> Option<Key<'_>> {
     Some(match event.keysym {
         Keysym::Escape => Key::Escape,
-        Keysym::q => Key::CloseWindow,
+        Keysym::q if close_on_q => Key::CloseWindow,
         Keysym::Return | Keysym::KP_Enter => Key::Enter,
         Keysym::Tab => Key::Tab { back: false },
         Keysym::ISO_Left_Tab => Key::Tab { back: true },
@@ -274,6 +275,7 @@ impl App {
             .filter(|_| viewporter.is_some());
         let capture = subcompositor.as_ref().and_then(|_| Capture::new(globals, qh));
         let shm = Shm::bind(globals, qh).context("wl_shm")?;
+        let close_on_q = config.close_on_q;
         let fonts = std::thread::spawn(move || Renderer::new(config));
         let app = App {
             registry_state: RegistryState::new(globals),
@@ -296,6 +298,7 @@ impl App {
             tree,
             surfaces: Vec::new(),
             selected: None,
+            close_on_q,
             keyboard: None,
             pointer: None,
             pointer_surface: None,
@@ -493,7 +496,7 @@ impl App {
     /// Handles a key press, or its repeat. Only moving the selection repeats,
     /// so a held key cannot run a sway command twice.
     fn key(&mut self, event: &KeyEvent, repeat: bool) {
-        let Some(key) = key_of(event) else { return };
+        let Some(key) = key_of(event, self.close_on_q) else { return };
         if repeat && !matches!(key, Key::Arrow(_) | Key::Tab { .. }) {
             return;
         }
@@ -808,6 +811,15 @@ impl Dispatch2<WpFractionalScaleV1, App> for FractionalScale {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn q_only_closes_when_enabled() {
+        let q = KeyEvent { time: 0, raw_code: 0, keysym: Keysym::q, utf8: Some("q".into()) };
+        let unbound = key_of(&q, false).unwrap();
+        assert_eq!(unbound, Key::Text("q"));
+        assert_eq!(input::key(&[], None, unbound), Action::Nothing);
+        assert_eq!(key_of(&q, true), Some(Key::CloseWindow));
+    }
 
     #[test]
     fn buffer_sizes() {
