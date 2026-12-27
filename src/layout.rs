@@ -194,6 +194,19 @@ impl Scene {
         (x / self.size.0.max(1.0), y / self.size.1.max(1.0))
     }
 
+    /// Adjacent window in workspace, or Scene if the workspace only has one window.
+    pub fn adjacent_window(&self, from: usize) -> Option<ConId> {
+        let (before, rest) = self.windows.split_at(from);
+        let (selected, after) = rest.split_first()?;
+        let next = after.first();
+        let prev = before.last();
+        next.filter(|w| w.workspace == selected.workspace)
+            .or(prev.filter(|w| w.workspace == selected.workspace))
+            .or(next)
+            .or(prev)
+            .map(|w| w.id)
+    }
+
     /// Nearest window from `from` in direction `dir`, judged by box centers.
     pub fn neighbor(&self, from: usize, dir: Dir) -> Option<usize> {
         let origin = self.windows[from].rect.center();
@@ -248,6 +261,24 @@ mod tests {
         let (a, b) = (&s.windows[0].rect, &s.windows[1].rect);
         let gap_x = (a.x + a.w + b.x) / 2.0;
         assert!(s.hit(gap_x, a.y + a.h / 2.0).is_some());
+    }
+
+    #[test]
+    fn adjacent_window_prefers_workspace_then_tab_cycle_order() {
+        let mut s = scene();
+        s.windows.truncate(3);
+        let [a, b, c] = [0, 1, 2].map(|i| s.windows[i].id);
+        for w in &mut s.windows {
+            w.workspace = 0;
+        }
+        assert_eq!(s.adjacent_window(1), Some(c));
+        s.windows[2].workspace = 1;
+        assert_eq!(s.adjacent_window(1), Some(a));
+        assert_eq!(s.adjacent_window(2), Some(b));
+        s.windows[1].workspace = 1;
+        assert_eq!(s.adjacent_window(0), Some(b));
+        s.windows.truncate(1);
+        assert_eq!(s.adjacent_window(0), None);
     }
 
     #[test]
