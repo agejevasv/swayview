@@ -16,14 +16,19 @@
       packages = forAllSystems (pkgs: {
         default = pkgs.rustPlatform.buildRustPackage {
           pname = package.name;
-          version = "${package.version}+${self.shortRev or self.dirtyShortRev}";
+          version = "${package.version}+${self.shortRev or self.dirtyShortRev or "dirty"}";
 
           src = self;
           cargoLock.lockFile = ./Cargo.lock;
 
+          # Not a wrapper script: it would rename the process and break `pkill -x swayview`.
+          postPatch = ''
+            substituteInPlace src/fonts.rs \
+              --replace-fail '"fc-match"' '"${lib.getExe' pkgs.fontconfig "fc-match"}"'
+          '';
+
           nativeBuildInputs = [ pkgs.pkg-config ];
           buildInputs = [ pkgs.libxkbcommon ];
-          nativeCheckInputs = [ pkgs.fontconfig ];
 
           env.FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; };
 
