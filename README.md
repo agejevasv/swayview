@@ -13,6 +13,9 @@ Needs sway 1.4 or later.
 
 On Arch Linux: `yay -S swayview` (or `swayview-bin` for the prebuilt binary).
 
+With Nix flakes: `nix profile install github:agejevasv/swayview`, or
+`nix run github:agejevasv/swayview` to try it first.
+
 ### Other distributions
 
 Install the latest release binary (x86_64, glibc 2.35+) to `/usr/local/bin`:
